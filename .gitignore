@@ -1,0 +1,9 @@
+.venv/
+recordings/
+reports/
+__pycache__/
+data/
+dist/
+build/
+*.egg-info/
+.DS_Store
