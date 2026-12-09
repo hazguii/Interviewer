@@ -1,4 +1,7 @@
-# My profile (fill this in — Claude uses it to write "best answers" that are true to you)
+# My profile
+
+> Filled in automatically when you import your CV in the "My profile" tab, and editable by hand.
+> Claude uses it to write "best answers" that are true to you.
 
 > The more real detail here, the better the suggested answers. Never put anything false:
 > Claude will reuse it in the answers it suggests.
@@ -10,11 +13,7 @@
 - Languages: French (level: ), English (level: ), Arabic (native)
 
 ## Legal situation
-- Titre: VLS-TS "travailleur temporaire" (1 year)
-- Valid from: YYYY-MM-DD
-- Valid until: YYYY-MM-DD
-- Current employer (the one on my work authorisation):
-- Current contract type (CDD / intérim / ...) and end date:
+- See the "Legal documents" tab (data/legal_situation.md).
 
 ## Target jobs
 - Job titles I apply for:

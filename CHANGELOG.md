@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes. Versions follow [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
+The version number lives in `pyproject.toml`; bump it with `scripts/bump_version.py`.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-09
+### Added
+- Desktop app (Interviewer.app) with Interview, History, My profile, Legal documents and Settings tabs.
+- One-click flow: Start → recording → transcription → analysis by Claude → Word report, all chained
+  automatically. Optional auto-stop after a few minutes of silence; notification and report opening at the end.
+- Native audio helper (Swift): records the call audio through a private macOS audio tap (no BlackHole, no
+  virtual device visible to Teams/WhatsApp) and the microphone of your choice.
+- Choice of microphone, call-audio source and listening device; the lists refresh by themselves when a
+  headset or microphone is plugged in or removed.
+- Window hidden from screen sharing and screenshots (option).
+- Import your CV (PDF, Word, images): Claude updates your profile.
+- Import legal documents (photos, scans, PDF of titre de séjour, autorisation de travail, contracts…):
+  Claude extracts dates and conditions, masks document numbers, warns about upcoming deadlines, and the
+  analysis uses this summary for every right-to-work question.
+- Echo filter: if you don't wear headphones, the recruiter's voice picked up by your microphone is removed
+  from your side of the transcript.
+- Interview history with re-analysis (e.g. after updating your profile) and import of existing recordings.
+- Claude API key stored in the macOS Keychain.
+- Versioning: `pyproject.toml` as single source of truth, `scripts/bump_version.py`, this changelog.
+
+### Changed
+- Personal data (profile, legal situation, documents, interviews) moved out of the code: in
+  `~/Library/Application Support/Interviewer` for the app, `data/` when run from source.
+- The command line is optional (`interviewer process|reanalyse|gui`).
+
+### Removed
+- ffmpeg/BlackHole-based recorder of the CLI.
+
+## [0.1.0] - 2026-12-09
+### Added
+- Command-line tool: record (ffmpeg + BlackHole), transcribe locally with Whisper, analyse with Claude,
+  generate a Word debrief with a score per answer and recommended answers.

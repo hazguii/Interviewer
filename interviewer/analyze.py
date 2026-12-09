@@ -2,15 +2,12 @@
 better answers, taking the candidate's profile and legal situation into account."""
 from __future__ import annotations
 
-import json
+from datetime import date
 from pathlib import Path
 
-import anthropic
-
+from . import paths
+from .claude_client import structured_call
 from .transcribe import transcript_text
-
-MODEL = "claude-opus-5-5"
-CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
 TOPICS = [
     "introduction", "motivation", "experience", "technical", "behavioral", "situational",
@@ -121,8 +118,12 @@ job outside France, take into account that the French titre does not allow worki
 If the recruiter asked an illegal/discriminatory question, say so in the analysis and suggest a \
 polite way to handle it. Also flag in `improvements` any legal point the candidate got wrong.
 
-<candidate_legal_situation>
+<general_rules_and_strategy>
 {legal}
+</general_rules_and_strategy>
+
+<candidate_legal_situation note="extracted from the candidate's own documents; overrides the general description above">
+{legal_personal}
 </candidate_legal_situation>
 
 <candidate_profile>
@@ -143,52 +144,21 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.exists() else "(not provided)"
 
 
-def analyze(transcript: dict, context: str = "") -> dict:
+def analyze(transcript: dict, context: str = "", when: date | None = None) -> dict:
+    paths.ensure_data()
     system = SYSTEM.format(
         speaker_note=SPEAKER_NOTES["dual" if transcript["mode"] == "dual" else "single"],
-        legal=_read(CONFIG_DIR / "legal_context.md"),
-        profile=_read(CONFIG_DIR / "profile.md"),
+        legal=_read(paths.LEGAL_RULES),
+        legal_personal=_read(paths.LEGAL_SITUATION),
+        profile=_read(paths.PROFILE),
     )
-    user = ""
+    user = f"Interview date: {(when or date.today()).isoformat()}\n\n"
     if context:
         user += f"<interview_context>\n{context}\n</interview_context>\n\n"
     user += (f"<transcript language=\"{transcript['language']}\">\n{transcript_text(transcript)}\n</transcript>\n\n"
              "Produce the debrief.")
 
-    client = anthropic.Anthropic()
-    try:
-        with client.beta.messages.stream(
-            model=MODEL,
-            max_tokens=64000,
-            thinking={"type": "adaptive"},
-            output_config={"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            system=system,
-            messages=[{"role": "user", "content": user}],
-        ) as stream:
-            message = stream.get_final_message()
-    except TypeError as e:
-        if "authentication" not in str(e):
-            raise
-        raise SystemExit("No Claude API credentials found. Run `ant auth login` (or set ANTHROPIC_API_KEY), then:\n"
-                         "  ./interviewer.sh report reports/transcripts/<name>.json")
-    except anthropic.AuthenticationError:
-        raise SystemExit("Claude API authentication failed. Run `ant auth login` or set ANTHROPIC_API_KEY.")
-    except anthropic.RateLimitError:
-        raise SystemExit("Claude API rate limit reached. Try again in a minute.")
-    except anthropic.APIStatusError as e:
-        raise SystemExit(f"Claude API error ({e.status_code}): {e.message}")
-    except anthropic.APIConnectionError:
-        raise SystemExit("Could not reach the Claude API. Check your internet connection.")
-
-    if message.stop_reason == "refusal":
-        raise SystemExit("Claude declined to analyse this transcript.")
-    if message.stop_reason == "max_tokens":
-        raise SystemExit("The analysis was cut off (interview too long). Try splitting the recording.")
-
-    text = next(b.text for b in message.content if b.type == "text")
-    report = json.loads(text)
+    report = structured_call(system, [{"type": "text", "text": user}], SCHEMA)
     for qa in report["qa"]:
         qa["score"] = max(0, min(10, int(qa["score"])))
     report["overall_score"] = round(max(0.0, min(10.0, float(report["overall_score"]))), 1)

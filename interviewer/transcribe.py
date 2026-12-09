@@ -5,6 +5,7 @@ The audio never leaves your Mac at this step. Output is a list of "turns":
 """
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import shutil
@@ -99,9 +100,62 @@ def _merge_turns(segments: list[dict], max_gap: float = 2.5) -> list[dict]:
     return turns
 
 
+def _normalize(text: str) -> str:
+    return re.sub(r"[^\w ]", "", text.lower())
+
+
+def _drop_echo(me: list[dict], them: list[dict]) -> list[dict]:
+    """Without headphones the mic also hears the recruiter through the speakers. Drop the
+    segments of your channel that repeat what the recruiter's channel said at the same time."""
+    kept = []
+    for m in me:
+        overlapping = " ".join(t["text"] for t in them if t["start"] < m["end"] + 1 and t["end"] > m["start"] - 1)
+        if overlapping:
+            ratio = difflib.SequenceMatcher(None, _normalize(m["text"]), _normalize(overlapping)).ratio()
+            words = set(_normalize(m["text"]).split())
+            covered = len(words & set(_normalize(overlapping).split())) / max(1, len(words))
+            if ratio > 0.6 or covered > 0.8:
+                continue
+        kept.append(m)
+    return kept
+
+
+def _has_sound(path: Path) -> bool:
+    res = _run(["ffmpeg", "-hide_banner", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"])
+    m = re.search(r"max_volume: (-?[\d.]+|-inf) dB", res.stderr)
+    return bool(m) and m.group(1) != "-inf" and float(m.group(1)) > -50.0
+
+
+def transcribe_pair(me_audio: Path | None, them_audio: Path | None, language: str | None = None,
+                    model: str = DEFAULT_MODEL, progress=print) -> dict:
+    """Your microphone and the call audio recorded as two files (what the app records)."""
+    have_them = them_audio is not None and Path(them_audio).exists() and _has_sound(Path(them_audio))
+    have_me = me_audio is not None and Path(me_audio).exists()
+    if not have_them:
+        if not have_me:
+            raise SystemExit("No audio was recorded.")
+        progress("Transcribing (single microphone: speakers identified afterwards)...")
+        return transcribe(Path(me_audio), language, model, mode="single")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmpdir = Path(tmp)
+        progress("Transcribing the recruiter...")
+        r_them = _whisper(_extract(Path(them_audio), tmpdir / "them.wav", None), language, model)
+        language = language or r_them.get("language")
+        segments = _clean_segments(r_them, "them")
+        if have_me:
+            progress("Transcribing your answers...")
+            r_me = _whisper(_extract(Path(me_audio), tmpdir / "me.wav", None), language, model)
+            segments += _drop_echo(_clean_segments(r_me, "me"), [s for s in segments if s["speaker"] == "them"])
+    turns = _merge_turns(segments)
+    if not turns:
+        raise SystemExit("No speech detected in the recording.")
+    return {"language": language or "fr", "mode": "dual", "turns": turns}
+
+
 def transcribe(audio: Path, language: str | None = None, model: str = DEFAULT_MODEL,
                mode: str = "auto") -> dict:
-    """Transcribe an audio/video file. mode: auto | dual | single."""
+    """Transcribe one audio/video file. mode: auto | dual (left = you, right = recruiter) | single."""
     audio = Path(audio)
     if not audio.exists():
         raise SystemExit(f"File not found: {audio}")
@@ -112,19 +166,15 @@ def transcribe(audio: Path, language: str | None = None, model: str = DEFAULT_MO
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
         if mode == "dual":
-            print("Dual-channel audio: left = you, right = recruiter.")
             them = _extract(audio, tmpdir / "them.wav", "pan=mono|c0=c1")
             me = _extract(audio, tmpdir / "me.wav", "pan=mono|c0=c0")
-            print("Transcribing the recruiter's channel...")
             r_them = _whisper(them, language, model)
             language = language or r_them.get("language")
-            print(f"Language: {language}. Transcribing your channel...")
             r_me = _whisper(me, language, model)
-            segments = _clean_segments(r_them, "them") + _clean_segments(r_me, "me")
+            them_segs = _clean_segments(r_them, "them")
+            segments = them_segs + _drop_echo(_clean_segments(r_me, "me"), them_segs)
         else:
-            print("Single-channel audio: speakers will be identified by Claude.")
             mono = _extract(audio, tmpdir / "mono.wav", None)
-            print("Transcribing...")
             r = _whisper(mono, language, model)
             language = language or r.get("language")
             segments = _clean_segments(r, "unknown")

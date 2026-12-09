@@ -1,3 +1,0 @@
-anthropic
-mlx-whisper
-python-docx
