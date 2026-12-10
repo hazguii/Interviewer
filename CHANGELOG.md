@@ -4,6 +4,11 @@ All notable changes. Versions follow [semantic versioning](https://semver.org): 
 The version number lives in `pyproject.toml`; bump it with `scripts/bump_version.py`.
 
 ## [Unreleased]
+### Fixed
+- Gemini "auto" model: Google still lists models it refuses to new users, and free keys have no quota for
+  some models. Auto now tries the models in order, follows Google's "use model X instead" hint, skips
+  retired, over-quota and overloaded models, and remembers the one that works. Test connection makes a
+  real (tiny) call, so "Connected" means the analysis will work.
 
 ## [0.3.0] - 2026-12-10
 ### Added

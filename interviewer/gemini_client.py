@@ -41,8 +41,12 @@ def _version_key(name: str) -> tuple:
     return tuple(int(n) for n in re.findall(r"\d+", name.split("gemini-", 1)[-1])[:3])
 
 
+_limits: dict[str, int] = {}
+_blocked: set[str] = set()  # retired or no quota for this key (this session)
+
+
 def available_models(c=None) -> list[str]:
-    """Gemini models of this key that can generate text, newest first."""
+    """Gemini text models of this key, newest first (Google may still list retired ones)."""
     c = c or client()
     names = []
     for m in c.models.list():
@@ -50,25 +54,47 @@ def available_models(c=None) -> list[str]:
         actions = m.supported_actions or []
         if not name.startswith("gemini-") or "generateContent" not in actions:
             continue
-        if re.search(r"tts|image|audio|live|embedding|robotics|computer-use", name):
+        if re.search(r"tts|image|audio|live|embedding|robotics|computer-use|nano-banana|omni", name):
             continue
         names.append(name)
+        if m.output_token_limit:
+            _limits[name] = m.output_token_limit
     return sorted(set(names), key=_version_key, reverse=True)
 
 
+def _candidates(setting: str, c) -> list[str]:
+    """Models to try, in order. A fixed choice is tried alone; 'auto' tries the model that worked last,
+    then the newest full models, then the newest 'lite' ones."""
+    if setting and setting != "auto":
+        return [setting]
+    models = available_models(c) or [FALLBACK_MODEL]
+    stable = [m for m in models if not re.search(r"preview|exp|latest", m)] or models
+    order = [m for m in stable if "lite" not in m] + [m for m in stable if "lite" in m]
+    order = [m for m in order if m not in _blocked] + [m for m in order if m in _blocked]
+    if _resolved.get("auto") in order:
+        order.remove(_resolved["auto"])
+        order.insert(0, _resolved["auto"])
+    return order
+
+
 def pick_model(setting: str, c=None) -> str:
-    """'auto' = the newest stable 'pro' model the key can use."""
     if setting and setting != "auto":
         return setting
-    if "auto" not in _resolved:
-        try:
-            models = available_models(c)
-        except Exception:
-            models = []
-        stable_pro = [m for m in models if "pro" in m and not re.search(r"preview|exp|latest", m)]
-        any_pro = [m for m in models if "pro" in m]
-        _resolved["auto"] = (stable_pro or any_pro or [FALLBACK_MODEL])[0]
-    return _resolved["auto"]
+    return _resolved.get("auto") or _candidates("auto", c or client())[0]
+
+
+def _retryable(e: Exception) -> str | None:
+    """None if the error is final; otherwise a model Google recommends instead ('' if none)."""
+    from google.genai import errors
+    if not isinstance(e, errors.APIError):
+        return None
+    code, msg = getattr(e, "code", None), getattr(e, "message", "") or str(e)
+    if code == 404 or "no longer available" in msg:
+        hint = re.search(r"use models/([\w.-]+)", msg)
+        return hint.group(1) if hint else ""
+    if code in (429, 500, 503):
+        return ""
+    return None
 
 
 def _error(e: Exception) -> AIError:
@@ -91,15 +117,10 @@ def _error(e: Exception) -> AIError:
 
 
 def check_connection(model_setting: str = "auto") -> str:
-    try:
-        c = client()
-        model = pick_model(model_setting, c)
-        c.models.get(model=model)
-        return f"Connected to Gemini ({model})."
-    except AIError:
-        raise
-    except Exception as e:
-        raise _error(e) from e
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+    structured_call("Reply with ok=true.", [{"type": "text", "text": "Connection test."}], schema,
+                    model_setting, max_output_tokens=256)
+    return f"Connected to Gemini ({_resolved.get(model_setting or 'auto') or model_setting})."
 
 
 def _to_parts(content: list[dict]):
@@ -127,25 +148,49 @@ def _strip_unsupported(schema):
     return schema
 
 
-def structured_call(system: str, content: list[dict], schema: dict, model_setting: str = "auto") -> dict:
+def structured_call(system: str, content: list[dict], schema: dict, model_setting: str = "auto",
+                    max_output_tokens: int = 65536) -> dict:
     from google.genai import types
     try:
         c = client()
-        model = pick_model(model_setting, c)
-        response = c.models.generate_content(
-            model=model,
-            contents=[types.Content(role="user", parts=_to_parts(content))],
-            config=types.GenerateContentConfig(
-                system_instruction=system,
-                response_mime_type="application/json",
-                response_json_schema=_strip_unsupported(schema),
-                max_output_tokens=65536,
-            ),
-        )
+        queue = _candidates(model_setting, c)
     except AIError:
         raise
     except Exception as e:
         raise _error(e) from e
+    parts = _to_parts(content)
+    tried, last_error, response, model = [], None, None, None
+    while queue and len(tried) < 16:
+        model = queue.pop(0)
+        if model in tried:
+            continue
+        tried.append(model)
+        try:
+            response = c.models.generate_content(
+                model=model,
+                contents=[types.Content(role="user", parts=parts)],
+                config=types.GenerateContentConfig(
+                    system_instruction=system,
+                    response_mime_type="application/json",
+                    response_json_schema=_strip_unsupported(schema),
+                    max_output_tokens=min(max_output_tokens, _limits.get(model, max_output_tokens)),
+                ),
+            )
+            _resolved[model_setting or "auto"] = model
+            break
+        except Exception as e:
+            last_error = e
+            hint = _retryable(e)
+            if hint is None or (model_setting and model_setting != "auto"):
+                raise _error(e) from e
+            code, msg = getattr(e, "code", None), str(getattr(e, "message", "") or e)
+            if code == 404 or "quota" in msg.lower():
+                _blocked.add(model)
+            if hint and hint not in tried:
+                queue.insert(0, hint)
+    if response is None:
+        err = _error(last_error) if last_error else AIError("No Gemini model available for this key.")
+        raise AIError(f"{err} (tried: {', '.join(tried)})") from last_error
 
     feedback = response.prompt_feedback
     if feedback and feedback.block_reason:
