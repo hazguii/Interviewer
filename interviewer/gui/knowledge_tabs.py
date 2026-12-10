@@ -35,7 +35,7 @@ def _list_html(title: str, items: list[str], color: str = "#333") -> str:
 
 class _KnowledgeTab(QWidget):
     file_path: Path
-    busy_text = "Claude is reading your documents…"
+    busy_text = "The AI is reading your documents…"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -103,7 +103,7 @@ class _KnowledgeTab(QWidget):
 
 
 class ProfileTab(_KnowledgeTab):
-    busy_text = "Claude is reading your CV and updating your profile…"
+    busy_text = "The AI is reading your CV and updating your profile…"
 
     def __init__(self, parent=None):
         self.file_path = paths.PROFILE
@@ -114,7 +114,7 @@ class ProfileTab(_KnowledgeTab):
         self.buttons.addStretch(1)
         self.buttons.addWidget(self.revert_btn)
         self.buttons.addWidget(self.save_btn)
-        intro = QLabel("This is what the app knows about you. Claude only uses these facts when it writes your "
+        intro = QLabel("This is what the app knows about you. The AI only uses these facts when it writes your "
                        "recommended answers, so keep it true and detailed. Import your CV to fill it in "
                        "automatically, then add details by hand (achievements with numbers, STAR stories…).")
         intro.setWordWrap(True)
@@ -139,7 +139,7 @@ class ProfileTab(_KnowledgeTab):
 
 
 class LegalTab(_KnowledgeTab):
-    busy_text = "Claude is reading your documents and updating your legal situation…"
+    busy_text = "The AI is reading your documents and updating your legal situation…"
 
     def __init__(self, parent=None):
         self.file_path = paths.LEGAL_SITUATION
@@ -159,7 +159,7 @@ class LegalTab(_KnowledgeTab):
         self.buttons.addWidget(self.save_btn)
 
         intro = QLabel("Add your titre de séjour / VLS-TS, its validation, autorisation de travail, work contract, "
-                       "ANEF receipts… Claude extracts the dates and conditions, keeps only the last characters "
+                       "ANEF receipts… The AI extracts the dates and conditions, keeps only the last characters "
                        "of document numbers, and uses this summary whenever an interview touches on your right to "
                        "work. The files stay in the app's data folder on your Mac.")
         intro.setWordWrap(True)

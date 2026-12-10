@@ -15,7 +15,7 @@ TRANSPORT = {"bluetooth": "Bluetooth", "usb": "USB", "builtin": "built-in", "vir
              "continuity": "iPhone", "aggregate": "aggregate"}
 
 STEP_LABELS = [("record", "Recording"), ("transcribe", "Transcription"),
-               ("analyse", "Analysis by Claude"), ("report", "Report")]
+               ("analyse", "AI analysis"), ("report", "Report")]
 
 
 def _device_label(d: dict) -> str:

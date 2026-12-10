@@ -37,6 +37,8 @@ DEFAULT_SETTINGS = {
     "delete_audio": False,
     "open_report": True,
     "hide_from_screen_sharing": True,
+    "ai_provider": "claude",     # claude | gemini
+    "gemini_model": "auto",      # "auto" = newest stable Gemini Pro model
 }
 
 

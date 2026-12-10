@@ -44,7 +44,7 @@ class HistoryTab(QWidget):
         self.btn_open.clicked.connect(self.open_report)
         self.btn_finder.clicked.connect(lambda: self._selected() and reveal_in_finder(
             self._selected().report_path or self._selected().folder))
-        self.btn_reanalyse.setToolTip("Run Claude again on the existing transcript (e.g. after updating your profile)")
+        self.btn_reanalyse.setToolTip("Run the AI again on the existing transcript (e.g. after updating your profile)")
         self.btn_reanalyse.clicked.connect(lambda: self._resubmit("analyse"))
         self.btn_retry.clicked.connect(lambda: self._resubmit("transcribe"))
         self.btn_delete.clicked.connect(self.delete)

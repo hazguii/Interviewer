@@ -13,7 +13,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 from . import paths
-from .claude_client import SUPPORTED, ClaudeError, file_to_blocks, structured_call
+from .claude_client import SUPPORTED, ClaudeError, file_to_blocks
+from .llm import structured_call
 
 PROFILE_SCHEMA = {
     "type": "object",

@@ -111,7 +111,7 @@ def run(iv: Interview, settings: dict, progress: Progress = lambda s, m: print(m
         transcript = json.loads(transcript_file.read_text("utf-8"))
 
         iv.update(status="processing", step="analyse", error=None)
-        progress("analyse", "Claude is analysing your answers (1-3 min)...")
+        progress("analyse", "The AI is analysing your answers (1-3 min)...")
         report = analyze(transcript, meta.get("context", ""), iv.created.date())
         (iv.folder / "analysis.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), "utf-8")
 

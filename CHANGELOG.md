@@ -5,6 +5,18 @@ The version number lives in `pyproject.toml`; bump it with `scripts/bump_version
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+### Added
+- Gemini (Google) as an alternative AI service: choose Claude or Gemini in Settings, with its own key
+  (saved in the macOS Keychain) and a model choice ("auto" = newest stable Gemini Pro model of the key).
+  Analysis, CV import and legal documents all use the chosen service. Claude stays the default.
+### Changed
+- On-screen wording says "AI" instead of "Claude" where either service may be used.
+### Fixed
+- Saving an API key from the app failed silently (macOS refuses Keychain access to unsigned apps): the app
+  is now signed locally (ad-hoc), errors are shown in Settings, and if the Keychain still refuses, the key
+  goes to a private file in the data folder (readable only by you).
+
 ## [0.2.0] - 2026-12-09
 ### Added
 - Desktop app (Interviewer.app) with Interview, History, My profile, Legal documents and Settings tabs.

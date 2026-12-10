@@ -88,6 +88,10 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
+# Local (ad-hoc) signature: macOS refuses Keychain access to unsigned apps. Nothing is uploaded.
+codesign --force --sign - --identifier local.interviewer.audiotap "$APP/Contents/MacOS/audiotap"
+codesign --force --sign - --identifier local.interviewer.app "$APP/Contents/MacOS/Interviewer"
+codesign --force --sign - "$APP"
 echo "Built $APP"
 
 if [[ "${1:-}" != "--no-install" ]]; then

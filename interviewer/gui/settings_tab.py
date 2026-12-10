@@ -5,7 +5,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHB
                                QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from .. import __version__, paths
-from ..claude_client import check_connection, get_saved_key, save_key
+from .. import claude_client, gemini_client
+from ..llm import PROVIDERS, check_connection, provider
 from .macos import open_file
 from .workers import run_task
 
@@ -24,14 +25,18 @@ class SettingsTab(QWidget):
         self.settings = settings
         root = QVBoxLayout(self)
 
-        # Claude ------------------------------------------------------------------------
-        box = QGroupBox("Claude API")
+        # AI provider ---------------------------------------------------------------------
+        box = QGroupBox("AI service")
         form = QFormLayout(box)
+        self.provider = QComboBox()
+        for value, label in PROVIDERS.items():
+            self.provider.addItem(label, value)
+        self.provider.setCurrentIndex(max(0, self.provider.findData(provider(settings))))
+        self.provider.currentIndexChanged.connect(self._provider_changed)
+        form.addRow("Use", self.provider)
+
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.Password)
-        self.key.setPlaceholderText("sk-ant-…  (saved in your macOS Keychain)")
-        if get_saved_key():
-            self.key.setPlaceholderText("A key is saved in your Keychain. Paste a new one to replace it.")
         row = QHBoxLayout()
         save = QPushButton("Save key")
         save.clicked.connect(self._save_key)
@@ -42,19 +47,31 @@ class SettingsTab(QWidget):
         for b in (save, remove, test):
             row.addWidget(b)
         row.addStretch(1)
-        self.status = QLabel()
-        self.status.setWordWrap(True)
         form.addRow("API key", self.key)
         form.addRow("", row)
+
+        self.gemini_model = QComboBox()
+        self.gemini_model.setEditable(True)
+        self.gemini_model.addItem("auto")
+        current = settings.get("gemini_model", "auto")
+        if current != "auto":
+            self.gemini_model.addItem(current)
+        self.gemini_model.setCurrentText(current)
+        self.gemini_model.setToolTip("'auto' picks the newest stable Gemini Pro model your key can use.")
+        self.gemini_model.currentTextChanged.connect(self._save)
+        self.gemini_model_label = QLabel("Gemini model")
+        form.addRow(self.gemini_model_label, self.gemini_model)
+
+        self.status = QLabel()
+        self.status.setWordWrap(True)
         form.addRow("Status", self.status)
-        help_ = QLabel("Create a key at <a href='https://platform.claude.com/settings/keys'>platform.claude.com</a> "
-                       "(Claude Console account, billed per use: a few tens of cents per interview). "
-                       "If you signed in with <code>ant auth login</code>, no key is needed.")
-        help_.setOpenExternalLinks(True)
-        help_.setWordWrap(True)
-        help_.setStyleSheet("color:#555")
-        form.addRow("", help_)
+        self.help = QLabel()
+        self.help.setOpenExternalLinks(True)
+        self.help.setWordWrap(True)
+        self.help.setStyleSheet("color:#555")
+        form.addRow("", self.help)
         root.addWidget(box)
+        self._refresh_provider_ui()
 
         # Behaviour -------------------------------------------------------------------------
         box2 = QGroupBox("Behaviour")
@@ -99,7 +116,7 @@ class SettingsTab(QWidget):
             "• Screen sharing: with the option above, most screen-sharing apps show an empty area instead of this "
             "window. To be safe, share only the call window or a document, not your whole screen.\n"
             "• Transcription runs on your Mac. Only the text transcript, your profile and your documents (when you "
-            "import them) are sent to the Claude API.\n"
+            "import them) are sent to the AI service chosen above (Claude or Gemini).\n"
             "• Recording someone without telling them may be illegal where you or they are: tell the recruiter "
             "or ask for consent.")
         info.setWordWrap(True)
@@ -125,23 +142,75 @@ class SettingsTab(QWidget):
         hide_before = s.get("hide_from_screen_sharing", True)
         s["hide_from_screen_sharing"] = self.hide.isChecked()
         s["whisper_model"] = self.model.currentData()
+        s["ai_provider"] = self.provider.currentData()
+        s["gemini_model"] = self.gemini_model.currentText().strip() or "auto"
         paths.save_settings(s)
         if hide_before != s["hide_from_screen_sharing"]:
             self.hide_changed.emit(s["hide_from_screen_sharing"])
+
+    def _module(self):
+        return gemini_client if self.provider.currentData() == "gemini" else claude_client
+
+    def _refresh_provider_ui(self):
+        gemini = self.provider.currentData() == "gemini"
+        self.gemini_model.setVisible(gemini)
+        self.gemini_model_label.setVisible(gemini)
+        saved = self._module().get_saved_key()
+        if saved:
+            self.key.setPlaceholderText("A key is saved. Paste a new one to replace it.")
+        else:
+            self.key.setPlaceholderText(("AIza…" if gemini else "sk-ant-…") + "  (saved in your macOS Keychain)")
+        if gemini:
+            self.help.setText(
+                "Create a key at <a href='https://aistudio.google.com/apikey'>aistudio.google.com</a>. "
+                "Note: on Google's free tier, Google may use what you send (transcripts, CV, documents) "
+                "to improve its products; the paid tier does not. Check Google's current terms.")
+        else:
+            self.help.setText(
+                "Create a key at <a href='https://platform.claude.com/settings/keys'>platform.claude.com</a> "
+                "(Claude Console account, billed per use: a few tens of cents per interview). "
+                "If you signed in with <code>ant auth login</code>, no key is needed.")
+
+    def _provider_changed(self):
+        self._save()
+        self._refresh_provider_ui()
+        self.test()
 
     def _save_key(self):
         key = self.key.text().strip()
         if not key:
             return
-        save_key(key)
+        try:
+            where = self._module().save_key(key)
+        except Exception as e:
+            self.status.setText(f"✕ Could not save the key: {e}")
+            self.status.setStyleSheet("color:#c62828")
+            return
         self.key.clear()
-        self.key.setPlaceholderText("A key is saved in your Keychain. Paste a new one to replace it.")
+        self._refresh_provider_ui()
+        if where != "Keychain":
+            self.key.setPlaceholderText("A key is saved (private file in the data folder). Paste a new one to replace it.")
         self.test()
 
     def _remove_key(self):
-        save_key(None)
-        self.key.setPlaceholderText("sk-ant-…  (saved in your macOS Keychain)")
+        try:
+            self._module().save_key(None)
+        except Exception as e:
+            self.status.setText(f"✕ Could not remove the key: {e}")
+            self.status.setStyleSheet("color:#c62828")
+            return
+        self._refresh_provider_ui()
         self.test()
+
+    def _load_gemini_models(self):
+        def ok(models):
+            current = self.gemini_model.currentText()
+            self.gemini_model.blockSignals(True)
+            self.gemini_model.clear()
+            self.gemini_model.addItems(["auto"] + models)
+            self.gemini_model.setCurrentText(current)
+            self.gemini_model.blockSignals(False)
+        run_task(gemini_client.available_models, ok, lambda _msg: None, self)
 
     def test(self, silent: bool = False):
         self.status.setText("Checking…")
@@ -150,6 +219,8 @@ class SettingsTab(QWidget):
         def ok(msg):
             self.status.setText("✓ " + msg)
             self.status.setStyleSheet("color:#2e7d32")
+            if self.provider.currentData() == "gemini":
+                self._load_gemini_models()
 
         def err(msg):
             self.status.setText("✕ " + msg)

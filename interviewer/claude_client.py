@@ -22,22 +22,13 @@ class ClaudeError(Exception):
 
 
 def get_saved_key() -> str | None:
-    try:
-        import keyring
-        return keyring.get_password(_KEYCHAIN_SERVICE, _KEYCHAIN_ACCOUNT)
-    except Exception:
-        return None
+    from . import keystore
+    return keystore.get(_KEYCHAIN_ACCOUNT)
 
 
-def save_key(key: str | None) -> None:
-    import keyring
-    if key:
-        keyring.set_password(_KEYCHAIN_SERVICE, _KEYCHAIN_ACCOUNT, key.strip())
-    else:
-        try:
-            keyring.delete_password(_KEYCHAIN_SERVICE, _KEYCHAIN_ACCOUNT)
-        except Exception:
-            pass
+def save_key(key: str | None) -> str:
+    from . import keystore
+    return keystore.set(_KEYCHAIN_ACCOUNT, key)
 
 
 def client() -> anthropic.Anthropic:

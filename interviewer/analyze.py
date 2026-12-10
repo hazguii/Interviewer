@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 
 from . import paths
-from .claude_client import structured_call
+from .llm import structured_call
 from .transcribe import transcript_text
 
 TOPICS = [
