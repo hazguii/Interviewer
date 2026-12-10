@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt
 
 from .. import knowledge, paths
 from .macos import open_file
+from .ui import theme
 from .workers import run_task
 
 DOC_FILTER = "Documents (*.pdf *.docx *.png *.jpg *.jpeg *.heic *.heif *.webp *.tif *.tiff *.txt *.md)"
@@ -30,7 +31,7 @@ def _list_html(title: str, items: list[str], color: str = "#333") -> str:
     if not items:
         return ""
     lis = "".join(f"<li>{html.escape(i)}</li>" for i in items)
-    return f"<p style='margin-bottom:2px'><b>{title}</b></p><ul style='color:{color}; margin-top:0'>{lis}</ul>"
+    return f"<p style='margin-bottom:2px'><b>{title}</b></p><ul style='color:{theme(color)}; margin-top:0'>{lis}</ul>"
 
 
 class _KnowledgeTab(QWidget):
@@ -118,7 +119,7 @@ class ProfileTab(_KnowledgeTab):
                        "recommended answers, so keep it true and detailed. Import your CV to fill it in "
                        "automatically, then add details by hand (achievements with numbers, STAR stories…).")
         intro.setWordWrap(True)
-        intro.setStyleSheet("color:#555")
+        intro.setStyleSheet(theme("color:#555"))
         self.root.insertWidget(0, intro)
         self.root.addWidget(self.feedback)
         self.root.addWidget(self.editor, 1)
@@ -163,7 +164,7 @@ class LegalTab(_KnowledgeTab):
                        "of document numbers, and uses this summary whenever an interview touches on your right to "
                        "work. The files stay in the app's data folder on your Mac.")
         intro.setWordWrap(True)
-        intro.setStyleSheet("color:#555")
+        intro.setStyleSheet(theme("color:#555"))
         self.root.insertWidget(0, intro)
 
         self.docs = QListWidget()

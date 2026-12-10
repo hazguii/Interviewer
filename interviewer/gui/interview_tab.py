@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QGroupBox, QHBoxL
 from .. import paths, pipeline
 from .audio import DeviceWatcher, Recorder
 from .macos import open_file, reveal_in_finder
+from .ui import grow_form, wide_combo, theme
 
 TRANSPORT = {"bluetooth": "Bluetooth", "usb": "USB", "builtin": "built-in", "virtual": "virtual",
              "continuity": "iPhone", "aggregate": "aggregate"}
@@ -49,7 +50,7 @@ class StepRow(QWidget):
         self.icon.setFixedWidth(22)
         self.title = QLabel(title)
         self.detail = QLabel()
-        self.detail.setStyleSheet("color:#666")
+        self.detail.setStyleSheet(theme("color:#666"))
         lay.addWidget(self.icon)
         lay.addWidget(self.title)
         lay.addWidget(self.detail, 1)
@@ -57,7 +58,7 @@ class StepRow(QWidget):
 
     def set_state(self, state: str, detail: str = ""):
         self.icon.setText(self.GLYPH[state])
-        self.icon.setStyleSheet(f"color:{self.COLOR[state]}; font-size:16px; font-weight:bold")
+        self.icon.setStyleSheet(theme(f"color:{self.COLOR[state]}; font-size:16px; font-weight:bold"))
         self.title.setStyleSheet("font-weight:bold" if state == "active" else "")
         self.detail.setText(detail)
 
@@ -71,6 +72,7 @@ class InterviewTab(QWidget):
         self.settings = settings
         self.queue = queue
         self.current: pipeline.Interview | None = None
+        self.other_busy = lambda: False   # set by the main window (mock interview running)
         self.shown_interview: str | None = None
         self.recorder = Recorder(self)
         self.recorder.started.connect(self._on_started)
@@ -86,25 +88,24 @@ class InterviewTab(QWidget):
 
         # --- devices -------------------------------------------------------------------
         box = QGroupBox("Audio")
-        form = QFormLayout(box)
-        self.mic = QComboBox()
-        self.system = QComboBox()
-        self.output = QComboBox()
+        form = grow_form(QFormLayout(box))
+        self.mic = wide_combo()
+        self.system = wide_combo()
+        self.output = wide_combo()
         for c in (self.mic, self.system, self.output):
-            c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             c.currentIndexChanged.connect(self._save_devices)
         form.addRow("Your microphone", self.mic)
         form.addRow("Call audio", self.system)
         form.addRow("You listen on", self.output)
         self.device_note = QLabel()
-        self.device_note.setStyleSheet("color:#1565c0")
+        self.device_note.setStyleSheet(theme("color:#1565c0"))
         self.device_note.setWordWrap(True)
         form.addRow("", self.device_note)
         root.addWidget(box)
 
         # --- interview info ------------------------------------------------------------
         box2 = QGroupBox("Interview")
-        form2 = QFormLayout(box2)
+        form2 = grow_form(QFormLayout(box2))
         self.context = QLineEdit()
         self.context.setPlaceholderText("Company, position, round… e.g. Capgemini – Data Engineer – 2nd interview")
         self.language = QComboBox()
@@ -124,7 +125,7 @@ class InterviewTab(QWidget):
         self._style_button(False)
         root.addWidget(self.button)
 
-        meters = QFormLayout()
+        meters = grow_form(QFormLayout())
         self.me_meter, self.them_meter = LevelMeter(), LevelMeter()
         meters.addRow("You", self.me_meter)
         meters.addRow("Recruiter", self.them_meter)
@@ -135,7 +136,7 @@ class InterviewTab(QWidget):
         root.addLayout(meters)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
-        self.hint.setStyleSheet("color:#e65100")
+        self.hint.setStyleSheet(theme("color:#e65100"))
         root.addWidget(self.hint)
 
         # --- pipeline steps --------------------------------------------------------------
@@ -243,6 +244,9 @@ class InterviewTab(QWidget):
             self.start()
 
     def start(self):
+        if self.other_busy():
+            self.hint.setText("A mock interview is running in the Mock interview tab. End it first.")
+            return
         try:
             self.current = pipeline.new_interview(self.context.text().strip(), self.language.currentData())
         except Exception as e:

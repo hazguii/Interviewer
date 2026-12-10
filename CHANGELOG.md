@@ -4,7 +4,19 @@ All notable changes. Versions follow [semantic versioning](https://semver.org): 
 The version number lives in `pyproject.toml`; bump it with `scripts/bump_version.py`.
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-10
+### Added
+- Mock interview tab: describe the position (or paste the job ad), choose the type (mixed, HR, technical),
+  the tone (friendly, neutral, demanding), the length and the language, then talk with an AI recruiter by
+  voice. The recruiter speaks with a macOS voice, listens to your answer (ends after a few seconds of
+  silence, or press Space), asks follow-ups on vague answers, tailors questions to your CV, and closes the
+  interview. "Repeat the question" and "End the interview" at any time. The conversation is then analysed
+  like a real interview: scores, best answers and the Word report, also listed in History.
+- Choice of voice (Premium/Enhanced macOS voices are listed first), speed, microphone and speaker.
 ### Fixed
+- Drop-downs of the Audio section (and other forms) were tiny on macOS: fields now use the full width.
+- Text was hard to read in dark mode (grey on dark grey): colours adapt to dark mode.
 - Gemini "auto" model: Google still lists models it refuses to new users, and free keys have no quota for
   some models. Auto now tries the models in order, follows Google's "use model X instead" hint, skips
   retired, over-quota and overloaded models, and remembers the one that works. Test connection makes a

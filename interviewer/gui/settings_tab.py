@@ -8,6 +8,7 @@ from .. import __version__, paths
 from .. import claude_client, gemini_client
 from ..llm import PROVIDERS, check_connection, provider
 from .macos import open_file
+from .ui import grow_form, theme
 from .workers import run_task
 
 WHISPER_MODELS = [
@@ -27,7 +28,7 @@ class SettingsTab(QWidget):
 
         # AI provider ---------------------------------------------------------------------
         box = QGroupBox("AI service")
-        form = QFormLayout(box)
+        form = grow_form(QFormLayout(box))
         self.provider = QComboBox()
         for value, label in PROVIDERS.items():
             self.provider.addItem(label, value)
@@ -68,14 +69,14 @@ class SettingsTab(QWidget):
         self.help = QLabel()
         self.help.setOpenExternalLinks(True)
         self.help.setWordWrap(True)
-        self.help.setStyleSheet("color:#555")
+        self.help.setStyleSheet(theme("color:#555"))
         form.addRow("", self.help)
         root.addWidget(box)
         self._refresh_provider_ui()
 
         # Behaviour -------------------------------------------------------------------------
         box2 = QGroupBox("Behaviour")
-        f2 = QFormLayout(box2)
+        f2 = grow_form(QFormLayout(box2))
         auto = QHBoxLayout()
         self.auto_stop = QCheckBox("Stop recording automatically after")
         self.auto_stop.setChecked(settings.get("auto_stop", True))
@@ -120,7 +121,7 @@ class SettingsTab(QWidget):
             "• Recording someone without telling them may be illegal where you or they are: tell the recruiter "
             "or ask for consent.")
         info.setWordWrap(True)
-        info.setStyleSheet("color:#444")
+        info.setStyleSheet(theme("color:#444"))
         l3.addWidget(info)
         data_btn = QPushButton("Open the data folder")
         data_btn.clicked.connect(lambda: open_file(paths.DATA))
@@ -129,7 +130,7 @@ class SettingsTab(QWidget):
 
         root.addStretch(1)
         version = QLabel(f"Interviewer v{__version__}")
-        version.setStyleSheet("color:#888")
+        version.setStyleSheet(theme("color:#888"))
         root.addWidget(version)
         self.test(silent=True)
 
@@ -184,7 +185,7 @@ class SettingsTab(QWidget):
             where = self._module().save_key(key)
         except Exception as e:
             self.status.setText(f"✕ Could not save the key: {e}")
-            self.status.setStyleSheet("color:#c62828")
+            self.status.setStyleSheet(theme("color:#c62828"))
             return
         self.key.clear()
         self._refresh_provider_ui()
@@ -197,7 +198,7 @@ class SettingsTab(QWidget):
             self._module().save_key(None)
         except Exception as e:
             self.status.setText(f"✕ Could not remove the key: {e}")
-            self.status.setStyleSheet("color:#c62828")
+            self.status.setStyleSheet(theme("color:#c62828"))
             return
         self._refresh_provider_ui()
         self.test()
@@ -214,16 +215,16 @@ class SettingsTab(QWidget):
 
     def test(self, silent: bool = False):
         self.status.setText("Checking…")
-        self.status.setStyleSheet("color:#555")
+        self.status.setStyleSheet(theme("color:#555"))
 
         def ok(msg):
             self.status.setText("✓ " + msg)
-            self.status.setStyleSheet("color:#2e7d32")
+            self.status.setStyleSheet(theme("color:#2e7d32"))
             if self.provider.currentData() == "gemini":
                 self._load_gemini_models()
 
         def err(msg):
             self.status.setText("✕ " + msg)
-            self.status.setStyleSheet("color:#c62828")
+            self.status.setStyleSheet(theme("color:#c62828"))
 
         run_task(check_connection, ok, err, self)

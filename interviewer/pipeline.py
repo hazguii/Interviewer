@@ -92,6 +92,8 @@ def run(iv: Interview, settings: dict, progress: Progress = lambda s, m: print(m
     from .transcribe import transcribe, transcribe_pair, transcript_text
 
     meta = iv.meta
+    if meta.get("mock"):  # mock interview: the transcript was written during the session
+        from_step = "analyse"
     language = None if meta.get("language", "auto") == "auto" else meta["language"]
     try:
         transcript_file = iv.folder / "transcript.json"

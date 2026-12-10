@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
 DEFAULT_MODEL = "mlx-community/whisper-large-v3-turbo"
@@ -59,17 +60,21 @@ def _extract(path: Path, dest: Path, pan: str | None) -> Path:
     return dest
 
 
+_whisper_lock = threading.Lock()  # one transcription at a time (mock interview + queue)
+
+
 def _whisper(path: Path, language: str | None, model: str) -> dict:
     import mlx_whisper  # imported lazily: slow to load
 
-    return mlx_whisper.transcribe(
+    with _whisper_lock:
+        return mlx_whisper.transcribe(
         str(path),
-        path_or_hf_repo=model,
-        language=language,
-        condition_on_previous_text=False,  # reduces runaway repetitions
-        word_timestamps=True,
-        hallucination_silence_threshold=2.0,
-    )
+            path_or_hf_repo=model,
+            language=language,
+            condition_on_previous_text=False,  # reduces runaway repetitions
+            word_timestamps=True,
+            hallucination_silence_threshold=2.0,
+        )
 
 
 def _clean_segments(result: dict, speaker: str) -> list[dict]:
@@ -183,6 +188,17 @@ def transcribe(audio: Path, language: str | None = None, model: str = DEFAULT_MO
     if not turns:
         raise SystemExit("No speech detected in the recording.")
     return {"language": language or "fr", "mode": mode, "turns": turns}
+
+
+def transcribe_answer(audio: Path, language: str | None, model: str = DEFAULT_MODEL) -> str:
+    """Text of one short recording (an answer in a mock interview); "" if nothing was said."""
+    audio = Path(audio)
+    if not audio.exists() or not _has_sound(audio):
+        return ""
+    with tempfile.TemporaryDirectory() as tmp:
+        mono = _extract(audio, Path(tmp) / "answer.wav", None)
+        result = _whisper(mono, language, model)
+    return " ".join(seg["text"] for seg in _clean_segments(result, "me")).strip()
 
 
 def fmt_time(sec: float) -> str:

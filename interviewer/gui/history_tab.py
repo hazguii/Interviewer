@@ -68,6 +68,8 @@ class HistoryTab(QWidget):
             if m.get("status") == "error":
                 status = f"Error: {m.get('error', '')[:80]}"
             company = m.get("company") or m.get("context") or m.get("source_name", "")
+            if m.get("mock"):
+                company = "Mock interview" + (f" · {m['company']}" if m.get("company") else "")
             cells = [iv.created.strftime("%d/%m/%Y %H:%M"), company, m.get("job_title", ""),
                      f"{m['score']}/10" if m.get("score") is not None else "", status]
             for c, text in enumerate(cells):

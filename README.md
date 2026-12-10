@@ -34,6 +34,19 @@ Then open **Interviewer** from Spotlight or Launchpad. Run `scripts/build_app.sh
 4. On the first recording macOS asks for permission to use the **microphone** and **system audio
    recording**: allow both (System Settings › Privacy & Security if you said no).
 
+## Mock interview (practice with an AI recruiter)
+In the **Mock interview** tab, describe the position or paste the job ad, choose the type (mixed, HR,
+technical), the tone, the number of questions and the language, then press **Start**:
+- the recruiter speaks each question out loud (macOS voice) and shows it on screen;
+- answer out loud: your answer ends after a few seconds of silence, or press **Space**;
+- it reacts to your answers, asks follow-ups when they are vague, and closes the interview;
+- **Repeat the question** and **End the interview** are available at any time;
+- at the end you get the usual debrief (scores, best answers, Word report), also listed in History.
+
+Use headphones. For a more natural voice, download a Premium or Enhanced voice (e.g. Thomas or Audrey
+in French, Ava in English) in System Settings › Accessibility › Spoken Content › System voice › Manage
+Voices…; the app lists them first.
+
 ## During an interview
 - **Your microphone**: the mic you speak into (headset, AirPods, built-in…).
 - **Call audio**: "Sound played by this Mac" captures Teams / WhatsApp / Meet / Zoom, with no setup.

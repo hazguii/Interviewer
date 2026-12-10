@@ -17,21 +17,26 @@ class MainWindow(QMainWindow):
         from .history_tab import HistoryTab
         from .interview_tab import InterviewTab
         from .knowledge_tabs import LegalTab, ProfileTab
+        from .mock_tab import MockTab
         from .settings_tab import SettingsTab
         from .workers import PipelineQueue
 
         self.settings = paths.load_settings()
         self.setWindowTitle("Interviewer")
-        self.resize(880, 760)
+        self.resize(940, 900)
 
         self.queue = PipelineQueue(self)
         self.tabs = QTabWidget()
         self.interview = InterviewTab(self.settings, self.queue)
+        self.mock = MockTab(self.settings, self.queue, self.interview.watcher.changed)
+        self.interview.other_busy = lambda: self.mock.busy
+        self.mock.other_busy = lambda: self.interview.recorder.running
         self.history = HistoryTab(self.settings, self.queue)
         self.profile = ProfileTab()
         self.legal = LegalTab()
         self.settings_tab = SettingsTab(self.settings)
         self.tabs.addTab(self.interview, "Interview")
+        self.tabs.addTab(self.mock, "Mock interview")
         self.tabs.addTab(self.history, "History")
         self.tabs.addTab(self.profile, "My profile")
         self.tabs.addTab(self.legal, "Legal documents")
@@ -41,6 +46,8 @@ class MainWindow(QMainWindow):
 
         self.interview.recording_finished.connect(lambda _: self.history.refresh())
         self.interview.status_message.connect(lambda m: self.statusBar().showMessage(m, 5000))
+        self.mock.interview_saved.connect(lambda _: self.history.refresh())
+        self.mock.status_message.connect(lambda m: self.statusBar().showMessage(m, 5000))
         self.queue.progress.connect(self.interview.on_progress)
         self.queue.progress.connect(lambda *_: self.history.refresh())
         self.queue.done.connect(self.interview.on_done)
@@ -90,6 +97,12 @@ class MainWindow(QMainWindow):
             if r != QMessageBox.Yes:
                 event.ignore()
                 return
+        if self.mock.busy:
+            r = QMessageBox.question(self, "Mock interview in progress",
+                                     "A mock interview is running. Quit anyway? It will not be analysed.")
+            if r != QMessageBox.Yes:
+                event.ignore()
+                return
         if self.queue.pool.activeThreadCount():
             r = QMessageBox.question(self, "Analysis in progress",
                                      "An interview is still being processed. Quit anyway? "
@@ -97,6 +110,7 @@ class MainWindow(QMainWindow):
             if r != QMessageBox.Yes:
                 event.ignore()
                 return
+        self.mock.shutdown()
         self.interview.shutdown()
         event.accept()
 
